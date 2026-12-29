@@ -1,89 +1,127 @@
-import { progressionLevel } from '../src/progression.js';
+import React, { useMemo } from "react";
+import { useProfileStorage } from "./useProfileStorage";
 
-export default function LevelProgress({ xp }) {
-  const { level, currentLevelXp, xpToNextLevel } = progressionLevel(xp);
+const RANKS = [
+  { minLevel: 1, title: "Initié", badge: "🌱", color: "#34d399" },
+  { minLevel: 3, title: "Éclaireur", badge: "🧭", color: "#60a5fa" },
+  { minLevel: 6, title: "Athlète", badge: "⚡", color: "#a78bfa" },
+  { minLevel: 10, title: "Stratège", badge: "🎯", color: "#f59e0b" },
+  { minLevel: 15, title: "Architecte", badge: "🔮", color: "#f472b6" },
+  { minLevel: 20, title: "Légende LifePilot", badge: "👑", color: "#fbbf24" },
+];
+
+const BADGES = [
+  { id: "first_xp", label: "Premier pas", desc: "Gagner au moins 50 XP", check: (s) => s.totalXp >= 50 },
+  { id: "streak_3", label: "Régularité", desc: "Série de 3 jours", check: (s) => (s.streakDays || 0) >= 3 },
+  { id: "tasks_10", label: "Machine à tâches", desc: "10 actions dans l'historique", check: (s) => (s.history || []).length >= 10 },
+  { id: "level_5", label: "Cap 5", desc: "Atteindre le niveau 5", check: (_, lvl) => lvl >= 5 },
+];
+
+export function computeLevelState(totalXp = 0) {
+  const safeXp = Math.max(0, Number(totalXp) || 0);
+  let level = 1;
+  let remaining = safeXp;
+  let needed = 120;
+
+  while (remaining >= needed) {
+    remaining -= needed;
+    level += 1;
+    needed = Math.round(120 + (level - 1) * 45 + Math.pow(level - 1, 1.35) * 8);
+  }
+
+  const prestige = Math.floor((level - 1) / 20);
+  const rank = [...RANKS].reverse().find((r) => level >= r.minLevel) || RANKS[0];
+  const percent = Math.min(100, Math.round((remaining / needed) * 100));
+
+  return {
+    level,
+    prestige,
+    xpInLevel: remaining,
+    xpForNext: needed,
+    percent,
+    rank,
+    totalXp: safeXp,
+  };
+}
+
+export default function LevelProgress() {
+  const [xpState] = useProfileStorage("xp_state", {
+    totalXp: 0,
+    streakDays: 0,
+    combo: 0,
+    history: [],
+  });
+
+  const info = useMemo(() => computeLevelState(xpState.totalXp), [xpState.totalXp]);
+  const streakBonus = Math.min(0.5, (xpState.streakDays || 0) * 0.05);
+  const comboBonus = Math.min(0.25, (xpState.combo || 0) * 0.05);
+  const totalMultiplier = (1 + streakBonus + comboBonus).toFixed(2);
+
+  const dailyQuests = [
+    { label: "Valider 3 tâches", target: 3, current: Math.min(3, xpState.todayTasks || 0) },
+    { label: "Gagner 120 XP aujourd'hui", target: 120, current: Math.min(120, xpState.todayXp || 0) },
+    { label: "Maintenir la série", target: 1, current: (xpState.streakDays || 0) >= 1 ? 1 : 0 },
+  ];
 
   return (
-    <section
-      className="level-progress-card"
-      aria-label={`Niveau ${level}, ${currentLevelXp} sur 100 XP vers le niveau suivant`}
-    >
-      <div className="level-emblem">
-        <svg
-          className="level-medal"
-          viewBox="0 0 88 88"
-          role="img"
-          aria-label={`Médaille du niveau ${level}`}
-        >
-          <defs>
-            <linearGradient id="level-ribbon" x1="20" y1="48" x2="65" y2="79" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#B79CFF" />
-              <stop offset="1" stopColor="#6655D8" />
-            </linearGradient>
-            <linearGradient id="level-rim" x1="23" y1="15" x2="62" y2="62" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#F4E3A0" />
-              <stop offset=".52" stopColor="#D2F66D" />
-              <stop offset="1" stopColor="#A887F2" />
-            </linearGradient>
-            <radialGradient id="level-face" cx="0" cy="0" r="1" gradientTransform="matrix(0 41 -41 0 35 18)" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#55457F" />
-              <stop offset="1" stopColor="#211E30" />
-            </radialGradient>
-          </defs>
-          <path d="m28 49-9 27 17-8 9 13 8-31-25-1Z" fill="url(#level-ribbon)" />
-          <path d="m50 50 8 31 9-13 13 6-10-28-20 4Z" fill="url(#level-ribbon)" />
-          <circle cx="44" cy="38" r="29" fill="#29223D" stroke="#8D78DB" strokeOpacity=".5" strokeWidth="1.5" />
-          <circle cx="44" cy="38" r="24" fill="url(#level-face)" stroke="url(#level-rim)" strokeWidth="2.5" />
-          <circle cx="44" cy="38" r="19.5" fill="none" stroke="white" strokeOpacity=".12" />
-          <path d="m44 18 2.2 4.5 5 .7-3.6 3.5.8 5-4.4-2.4-4.4 2.4.8-5-3.6-3.5 5-.7L44 18Z" fill="#D2F66D" />
-          <text
-            x="44"
-            y="47"
-            fill="white"
-            fontFamily="Inter, Arial, sans-serif"
-            fontSize="22"
-            fontWeight="800"
-            textAnchor="middle"
-          >
-            {level}
-          </text>
-          <path d="m69 15 1.4 3.1 3.4.5-2.5 2.4.6 3.4-2.9-1.6-3 1.6.6-3.4-2.5-2.4 3.4-.5 1.5-3.1Z" fill="#D2F66D" />
-          <circle cx="19" cy="31" r="2" fill="#B79CFF" />
-        </svg>
+    <section className="lp-card lp-level-card">
+      <div className="lp-level-top">
+        <div>
+          <div className="lp-rank-line">
+            <span className="lp-rank-badge">{info.rank.badge}</span>
+            <strong>Niveau {info.level}</strong>
+            <span className="lp-pill" style={{ borderColor: info.rank.color, color: info.rank.color }}>
+              {info.rank.title}
+            </span>
+            {info.prestige > 0 && <span className="lp-pill">✦ Prestige {info.prestige}</span>}
+          </div>
+          <div className="lp-muted">
+            Multiplicateur actif : <strong>×{totalMultiplier}</strong> (Série {xpState.streakDays || 0}j • Combo {xpState.combo || 0})
+          </div>
+        </div>
+        <div className="lp-xp-total">{info.totalXp} XP</div>
       </div>
 
-      <div className="level-content">
-        <div className="level-heading">
-          <div>
-            <span>TA PROGRESSION</span>
-            <h3>Niveau {level}</h3>
-          </div>
-          <strong className="level-total">{xp} XP</strong>
-        </div>
-
+      <div className="lp-progress-track">
         <div
-          className="level-track"
-          role="progressbar"
-          aria-label={`Progression vers le niveau ${level + 1}`}
-          aria-valuenow={currentLevelXp}
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuetext={`${currentLevelXp} sur 100 XP`}
-        >
-          <span style={{ width: `${currentLevelXp}%` }} />
-        </div>
+          className="lp-progress-fill"
+          style={{
+            width: `${info.percent}%`,
+            background: `linear-gradient(90deg, #6366f1, ${info.rank.color})`,
+          }}
+        />
+      </div>
+      <div className="lp-progress-meta">
+        <span>{info.xpInLevel} / {info.xpForNext} XP vers le niveau {info.level + 1}</span>
+        <span>{info.percent}%</span>
+      </div>
 
-        <div className="level-footer">
-          <span>{currentLevelXp} / 100 XP</span>
-          <span>{xpToNextLevel} XP pour le niveau {level + 1}</span>
-        </div>
+      <div className="lp-quests-grid">
+        {dailyQuests.map((q) => {
+          const pct = Math.min(100, Math.round((q.current / q.target) * 100));
+          return (
+            <div key={q.label} className="lp-mini-box">
+              <div className="lp-mini-head">
+                <span>{q.label}</span>
+                <span>{q.current}/{q.target}</span>
+              </div>
+              <div className="lp-progress-track sm">
+                <div className="lp-progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
-        <div className="level-rewards" aria-label="Récompenses">
-          <span>+20 tâche terminée</span>
-          <span>+10 habitude validée / jour</span>
-          <span>+40 objectif atteint</span>
-          <span>+15 sprint terminé</span>
-        </div>
+      <div className="lp-badges-row">
+        {BADGES.map((b) => {
+          const unlocked = b.check(xpState, info.level);
+          return (
+            <div key={b.id} className={`lp-badge-chip ${unlocked ? "is-unlocked" : ""}`} title={b.desc}>
+              {unlocked ? "🏅" : "🔒"} {b.label}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

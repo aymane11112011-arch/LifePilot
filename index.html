@@ -1,16 +1,771 @@
-
 <!doctype html>
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#151722" />
-    <link rel="icon" type="image/svg+xml" href="/lifepilot.svg" />
-    <title>LifePilot - Ton assistant quotidien</title>
-    <script type="module" crossorigin src="/assets/index-VOaLy4qi.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CYeCdM9o.css">
+    <title>LifePilot</title>
+    <link rel="icon" type="image/svg+xml" href="./lifepilot.svg" />
+    <link rel="stylesheet" crossorigin href="./index-CYeCdM9o.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+      :root {
+        --lp-bg: #070b14;
+        --lp-surface: rgba(17, 24, 39, 0.86);
+        --lp-surface-2: rgba(30, 41, 59, 0.65);
+        --lp-border: rgba(148, 163, 184, 0.2);
+        --lp-text: #f1f5f9;
+        --lp-muted: #94a3b8;
+        --lp-accent: #6366f1;
+        --lp-accent-2: #a855f7;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        color: var(--lp-text);
+        background-color: var(--lp-bg);
+        background-image:
+          radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.22), transparent 40%),
+          radial-gradient(circle at 88% 18%, rgba(168, 85, 247, 0.16), transparent 42%),
+          radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 0);
+        background-size: 100% 100%, 100% 100%, 24px 24px;
+      }
+
+      /* === LAYOUT AMÉLIORÉ (MENU + CONTENU + ESPACE UTILE) === */
+      #lp-dock {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        z-index: 9990;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 6px;
+        border-radius: 16px;
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid var(--lp-border);
+        backdrop-filter: blur(14px);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+      }
+      #lp-dock.visible { display: flex; }
+
+      .lp-dock-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 13px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+      }
+      .lp-dock-btn:hover {
+        color: #fff;
+        background: rgba(99, 102, 241, 0.18);
+        border-color: rgba(129, 140, 248, 0.35);
+      }
+
+      /* Petit widget discret dans l'espace libre en bas à gauche */
+      #lp-quick-widget {
+        position: fixed;
+        bottom: 18px;
+        left: 18px;
+        z-index: 9985;
+        display: none;
+        width: 260px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: linear-gradient(155deg, rgba(17, 24, 39, 0.9), rgba(15, 23, 42, 0.94));
+        border: 1px solid var(--lp-border);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+      }
+      #lp-quick-widget.visible { display: grid; gap: 8px; }
+      #lp-quick-widget .lp-qw-title {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #a5b4fc;
+      }
+      #lp-quick-widget .lp-qw-tip {
+        font-size: 12.5px;
+        color: #cbd5e1;
+        line-height: 1.4;
+      }
+      #lp-quick-widget .lp-qw-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(148, 163, 184, 0.14);
+        font-size: 12.5px;
+      }
+      #lp-water-btn {
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(99, 102, 241, 0.45);
+        background: rgba(99, 102, 241, 0.18);
+        color: #e0e7ff;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      /* === MODALES (CONNEXION / PROFIL / MESSAGERIE) === */
+      .lp-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background:
+          radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.34), transparent 45%),
+          radial-gradient(circle at 80% 80%, rgba(168, 85, 247, 0.28), transparent 45%),
+          rgba(7, 11, 20, 0.86);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+      }
+      .lp-overlay.open { display: flex; }
+
+      .lp-modal {
+        position: relative;
+        width: 100%;
+        max-width: 440px;
+        padding: 30px 26px;
+        border-radius: 22px;
+        color: #f8fafc;
+        background: linear-gradient(155deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.96));
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        animation: lpPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .lp-modal.wide { max-width: 520px; }
+
+      @keyframes lpPopIn {
+        from { opacity: 0; transform: translateY(12px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+
+      .lp-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+      .lp-close-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 18px;
+        cursor: pointer;
+      }
+      .lp-close-btn:hover {
+        color: #fff;
+        background: rgba(148, 163, 184, 0.16);
+      }
+
+      .lp-brand {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 6px;
+      }
+      .lp-logo {
+        width: 40px;
+        height: 40px;
+        border-radius: 13px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        background: linear-gradient(135deg, #6366f1, #a855f7);
+        box-shadow: 0 8px 22px rgba(99, 102, 241, 0.45);
+      }
+      .lp-modal h2 { margin: 0; font-size: 23px; font-weight: 700; }
+      .lp-sub { margin: 0 0 18px; text-align: center; color: #94a3b8; font-size: 13.5px; }
+
+      .lp-tabs {
+        display: flex;
+        gap: 6px;
+        padding: 5px;
+        margin-bottom: 18px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid var(--lp-border);
+      }
+      .lp-tabs button {
+        flex: 1;
+        padding: 10px;
+        border: none;
+        border-radius: 10px;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .lp-tabs button.active {
+        color: #fff;
+        background: linear-gradient(135deg, #6366f1, #8b5cf6);
+        box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+      }
+
+      .lp-form { display: grid; gap: 13px; }
+      .lp-field { display: grid; gap: 6px; }
+      .lp-field label { font-size: 12.5px; font-weight: 500; color: #cbd5e1; }
+      .lp-input-wrap { position: relative; display: flex; align-items: center; }
+
+      .lp-field input,
+      .lp-field textarea {
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: rgba(15, 23, 42, 0.75);
+        color: #f8fafc;
+        font-size: 14px;
+        font-family: inherit;
+        outline: none;
+      }
+      .lp-field input:focus,
+      .lp-field textarea:focus {
+        border-color: #818cf8;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.24);
+      }
+      .lp-input-wrap input.has-eye { padding-right: 44px; }
+
+      .lp-eye-btn {
+        position: absolute;
+        right: 8px;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+      }
+      .lp-eye-btn:hover { color: #fff; background: rgba(148, 163, 184, 0.16); }
+
+      .lp-strength-bar { height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; }
+      .lp-strength-fill { height: 100%; width: 0%; transition: width 0.25s ease, background 0.25s ease; }
+      .lp-strength-text { font-size: 11.5px; color: #94a3b8; }
+
+      .lp-btn-primary {
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: none;
+        background: linear-gradient(135deg, #6366f1, #8b5cf6);
+        color: #fff;
+        font-size: 14.5px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 10px 24px rgba(99, 102, 241, 0.35);
+      }
+      .lp-btn-danger {
+        width: 100%;
+        padding: 12px;
+        border-radius: 12px;
+        border: none;
+        background: linear-gradient(135deg, #ef4444, #dc2626);
+        color: #fff;
+        font-size: 14.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .lp-btn-link {
+        background: none;
+        border: none;
+        color: #a5b4fc;
+        font-size: 13px;
+        cursor: pointer;
+        text-align: center;
+      }
+
+      .lp-alert {
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 13px;
+        margin-bottom: 12px;
+        display: none;
+      }
+      .lp-alert.error { display: block; background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+      .lp-alert.success { display: block; background: rgba(34, 197, 94, 0.16); color: #86efac; }
+      .lp-alert.info { display: block; background: rgba(99, 102, 241, 0.18); color: #c7d2fe; }
+
+      .lp-divider { height: 1px; background: var(--lp-border); margin: 16px 0; }
+
+      /* Messagerie */
+      #lp-msg-list {
+        max-height: 260px;
+        overflow-y: auto;
+        display: grid;
+        gap: 8px;
+        margin-bottom: 12px;
+        padding-right: 4px;
+      }
+      .lp-msg-item {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+      }
+      .lp-msg-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: #a5b4fc;
+        margin-bottom: 4px;
+      }
+      .lp-msg-body { font-size: 13.5px; color: #e2e8f0; white-space: pre-wrap; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"></div>
+    <script type="module" crossorigin src="./index-VOaLy4qi.js"></script>
+
+    <!-- Barre de raccourcis améliorée (en haut à droite) -->
+    <div id="lp-dock">
+      <button type="button" class="lp-dock-btn" id="lp-open-messages">💬 Messagerie</button>
+      <button type="button" class="lp-dock-btn" id="lp-open-profile">👤 <span id="lp-dock-name">Profil</span></button>
+    </div>
+
+    <!-- Widget utile dans l'espace libre (hydratation + conseil du jour) -->
+    <div id="lp-quick-widget">
+      <div class="lp-qw-title">Conseil LifePilot</div>
+      <div class="lp-qw-tip" id="lp-daily-tip"></div>
+      <div class="lp-qw-row">
+        <span id="lp-water-label">💧 Eau : 0 / 8 verres</span>
+        <button type="button" id="lp-water-btn">+1 verre</button>
+      </div>
+    </div>
+
+    <!-- Pop-up de connexion / inscription / mot de passe oublié -->
+    <div id="lp-auth-overlay" class="lp-overlay open">
+      <div class="lp-modal">
+        <div class="lp-brand">
+          <div class="lp-logo">🧭</div>
+          <h2>LifePilot</h2>
+        </div>
+        <p class="lp-sub" id="lp-subtitle">Connecte-toi pour accéder à ton espace</p>
+
+        <div class="lp-tabs" id="lp-tabs">
+          <button type="button" id="lp-tab-login" class="active">Se connecter</button>
+          <button type="button" id="lp-tab-register">Créer un compte</button>
+        </div>
+
+        <div id="lp-alert" class="lp-alert"></div>
+
+        <form id="lp-form-login" class="lp-form">
+          <div class="lp-field">
+            <label for="lp-login-email">Adresse email</label>
+            <input type="email" id="lp-login-email" placeholder="exemple@mail.com" required />
+          </div>
+          <div class="lp-field">
+            <label for="lp-login-password">Mot de passe</label>
+            <div class="lp-input-wrap">
+              <input type="password" id="lp-login-password" class="has-eye" placeholder="••••••••" required />
+              <button type="button" class="lp-eye-btn" data-target="lp-login-password"></button>
+            </div>
+          </div>
+          <button type="submit" class="lp-btn-primary">Connexion</button>
+          <button type="button" id="lp-go-forgot" class="lp-btn-link">Mot de passe oublié ?</button>
+        </form>
+
+        <form id="lp-form-register" class="lp-form" style="display: none;">
+          <div class="lp-field">
+            <label for="lp-reg-name">Nom d'utilisateur</label>
+            <input type="text" id="lp-reg-name" placeholder="Ex. Aymane" required />
+          </div>
+          <div class="lp-field">
+            <label for="lp-reg-email">Adresse email</label>
+            <input type="email" id="lp-reg-email" placeholder="exemple@mail.com" required />
+          </div>
+          <div class="lp-field">
+            <label for="lp-reg-password">Mot de passe (min. 8 caractères)</label>
+            <div class="lp-input-wrap">
+              <input type="password" id="lp-reg-password" class="has-eye" placeholder="Minimum 8 caractères" minlength="8" required />
+              <button type="button" class="lp-eye-btn" data-target="lp-reg-password"></button>
+            </div>
+            <div class="lp-strength-bar"><div class="lp-strength-fill" id="lp-strength-fill"></div></div>
+            <span class="lp-strength-text" id="lp-strength-text">Utilise au moins 8 caractères.</span>
+          </div>
+          <button type="submit" class="lp-btn-primary">Créer mon compte</button>
+        </form>
+
+        <form id="lp-form-forgot-1" class="lp-form" style="display: none;">
+          <div class="lp-field">
+            <label for="lp-forgot-email">Adresse email du compte</label>
+            <input type="email" id="lp-forgot-email" placeholder="exemple@mail.com" required />
+          </div>
+          <button type="submit" class="lp-btn-primary">Envoyer le code par email</button>
+          <button type="button" class="lp-btn-link lp-back-login">← Retour à la connexion</button>
+        </form>
+
+        <form id="lp-form-forgot-2" class="lp-form" style="display: none;">
+          <div class="lp-field">
+            <label for="lp-forgot-code">Code à 6 chiffres</label>
+            <input type="text" id="lp-forgot-code" placeholder="Ex. 123456" maxlength="6" required />
+          </div>
+          <div class="lp-field">
+            <label for="lp-forgot-newpass">Nouveau mot de passe (min. 8 caractères)</label>
+            <div class="lp-input-wrap">
+              <input type="password" id="lp-forgot-newpass" class="has-eye" placeholder="Minimum 8 caractères" minlength="8" required />
+              <button type="button" class="lp-eye-btn" data-target="lp-forgot-newpass"></button>
+            </div>
+          </div>
+          <button type="submit" class="lp-btn-primary">Changer le mot de passe</button>
+          <button type="button" class="lp-btn-link lp-back-login">← Retour à la connexion</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Menu Profil (nom d'utilisateur, email, mdp masqué + œil, Déconnexion en bas) -->
+    <div id="lp-profile-overlay" class="lp-overlay">
+      <div class="lp-modal">
+        <div class="lp-modal-head">
+          <h2>👤 Mon Profil</h2>
+          <button type="button" class="lp-close-btn" id="lp-profile-close">✕</button>
+        </div>
+        <div class="lp-form">
+          <div class="lp-field">
+            <label>Nom d'utilisateur</label>
+            <input type="text" id="lp-prof-name" readonly />
+          </div>
+          <div class="lp-field">
+            <label>Adresse email</label>
+            <input type="email" id="lp-prof-email" readonly />
+          </div>
+          <div class="lp-field">
+            <label>Mot de passe</label>
+            <div class="lp-input-wrap">
+              <input type="password" id="lp-prof-pass" class="has-eye" value="••••••••••••" readonly />
+              <button type="button" class="lp-eye-btn" id="lp-prof-eye"></button>
+            </div>
+            <span class="lp-strength-text">Mot de passe protégé (hashé SHA-256).</span>
+          </div>
+        </div>
+        <div class="lp-divider"></div>
+        <button type="button" class="lp-btn-danger" id="lp-logout-btn">Déconnexion</button>
+      </div>
+    </div>
+
+    <!-- Messagerie intégrée -->
+    <div id="lp-msg-overlay" class="lp-overlay">
+      <div class="lp-modal wide">
+        <div class="lp-modal-head">
+          <h2>💬 Messagerie</h2>
+          <button type="button" class="lp-close-btn" id="lp-msg-close">✕</button>
+        </div>
+        <div id="lp-msg-list"></div>
+        <form id="lp-msg-form" class="lp-form">
+          <div class="lp-field">
+            <label for="lp-msg-input">Nouveau message</label>
+            <textarea id="lp-msg-input" rows="2" placeholder="Écris un message ou une note personnelle..." required></textarea>
+          </div>
+          <button type="submit" class="lp-btn-primary">Envoyer</button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        // === REMPLACE CES 3 VALEURS PAR TES CLÉS EMAILJS ===
+        const EMAILJS_PUBLIC_KEY = "TA_PUBLIC_KEY";
+        const EMAILJS_SERVICE_ID = "TON_SERVICE_ID";
+        const EMAILJS_TEMPLATE_ID = "TON_TEMPLATE_ID";
+
+        const PROFILES_KEY = "lifepilot_profiles";
+        const ACTIVE_ID_KEY = "lifepilot_active_profile_id";
+        const MSG_KEY = "lifepilot_messages";
+        const WATER_KEY = "lifepilot_water_count";
+        const TIPS = [
+          "Fais une session focus de 25 min sans téléphone pour bien démarrer.",
+          "Pense à viser 1,6–2g de protéines/kg si tu fais du renforcement.",
+          "Note ta priorité n°1 de demain avant de fermer LifePilot.",
+          "Un verre d'eau au réveil relance tout de suite la concentration."
+        ];
+
+        let resetStore = {};
+        let currentResetEmail = "";
+
+        if (window.emailjs && EMAILJS_PUBLIC_KEY !== "TA_PUBLIC_KEY") {
+          emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+        }
+
+        const EYE_OPEN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+        const EYE_CLOSED = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
+
+        document.querySelectorAll(".lp-eye-btn[data-target]").forEach((btn) => {
+          btn.innerHTML = EYE_OPEN;
+          btn.addEventListener("click", () => {
+            const input = document.getElementById(btn.dataset.target);
+            if (!input) return;
+            const hidden = input.type === "password";
+            input.type = hidden ? "text" : "password";
+            btn.innerHTML = hidden ? EYE_CLOSED : EYE_OPEN;
+          });
+        });
+
+        const profEye = document.getElementById("lp-prof-eye");
+        const profPass = document.getElementById("lp-prof-pass");
+        let profPassShown = false;
+        profEye.innerHTML = EYE_OPEN;
+        profEye.addEventListener("click", () => {
+          profPassShown = !profPassShown;
+          profPass.type = profPassShown ? "text" : "password";
+          profPass.value = profPassShown ? "Protégé (SHA-256)" : "••••••••••••";
+          profEye.innerHTML = profPassShown ? EYE_CLOSED : EYE_OPEN;
+        });
+
+        const regPassInput = document.getElementById("lp-reg-password");
+        const strengthFill = document.getElementById("lp-strength-fill");
+        const strengthText = document.getElementById("lp-strength-text");
+        regPassInput.addEventListener("input", () => {
+          const val = regPassInput.value;
+          let score = 0;
+          if (val.length >= 8) score++;
+          if (/[A-Z]/.test(val)) score++;
+          if (/[0-9]/.test(val)) score++;
+          if (/[^A-Za-z0-9]/.test(val)) score++;
+
+          if (!val.length) { strengthFill.style.width = "0%"; strengthText.textContent = "Utilise au moins 8 caractères."; }
+          else if (val.length < 8) { strengthFill.style.width = "25%"; strengthFill.style.background = "#ef4444"; strengthText.textContent = "Trop court (min. 8 caractères)."; }
+          else if (score <= 2) { strengthFill.style.width = "55%"; strengthFill.style.background = "#f59e0b"; strengthText.textContent = "Moyen."; }
+          else if (score === 3) { strengthFill.style.width = "80%"; strengthFill.style.background = "#3b82f6"; strengthText.textContent = "Bon mot de passe."; }
+          else { strengthFill.style.width = "100%"; strengthFill.style.background = "#22c55e"; strengthText.textContent = "Très sécurisé !"; }
+        });
+
+        const authOverlay = document.getElementById("lp-auth-overlay");
+        const profOverlay = document.getElementById("lp-profile-overlay");
+        const msgOverlay = document.getElementById("lp-msg-overlay");
+        const dock = document.getElementById("lp-dock");
+        const quickWidget = document.getElementById("lp-quick-widget");
+        const alertBox = document.getElementById("lp-alert");
+        const tabs = document.getElementById("lp-tabs");
+        const subtitle = document.getElementById("lp-subtitle");
+
+        const tabLogin = document.getElementById("lp-tab-login");
+        const tabRegister = document.getElementById("lp-tab-register");
+        const formLogin = document.getElementById("lp-form-login");
+        const formRegister = document.getElementById("lp-form-register");
+        const formForgot1 = document.getElementById("lp-form-forgot-1");
+        const formForgot2 = document.getElementById("lp-form-forgot-2");
+
+        const getProfiles = () => { try { return JSON.parse(localStorage.getItem(PROFILES_KEY) || "[]"); } catch { return []; } };
+        const saveProfiles = (list) => localStorage.setItem(PROFILES_KEY, JSON.stringify(list));
+        const getActiveUser = () => {
+          const id = localStorage.getItem(ACTIVE_ID_KEY);
+          return getProfiles().find((p) => p.id === id) || null;
+        };
+        const hashPassword = async (pw) => {
+          const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pw));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        };
+        const showAlert = (msg, type = "error") => { alertBox.textContent = msg; alertBox.className = "lp-alert " + type; };
+        const clearAlerts = () => { alertBox.className = "lp-alert"; alertBox.textContent = ""; };
+
+        function setMode(mode) {
+          clearAlerts();
+          [formLogin, formRegister, formForgot1, formForgot2].forEach((f) => (f.style.display = "none"));
+          tabLogin.classList.remove("active");
+          tabRegister.classList.remove("active");
+
+          if (mode === "login") {
+            tabs.style.display = "flex"; tabLogin.classList.add("active");
+            formLogin.style.display = "grid"; subtitle.textContent = "Connecte-toi pour accéder à ton espace";
+          } else if (mode === "register") {
+            tabs.style.display = "flex"; tabRegister.classList.add("active");
+            formRegister.style.display = "grid"; subtitle.textContent = "Crée ton compte LifePilot";
+          } else if (mode === "forgot1") {
+            tabs.style.display = "none"; formForgot1.style.display = "grid";
+            subtitle.textContent = "Récupération du mot de passe";
+          } else if (mode === "forgot2") {
+            tabs.style.display = "none"; formForgot2.style.display = "grid";
+            subtitle.textContent = "Entre le code reçu et ton nouveau mot de passe";
+          }
+        }
+
+        function renderWater() {
+          const count = Number(localStorage.getItem(WATER_KEY) || "0");
+          document.getElementById("lp-water-label").textContent = "💧 Eau : " + count + " / 8 verres";
+        }
+
+        function renderMessages() {
+          const listEl = document.getElementById("lp-msg-list");
+          let messages = [];
+          try { messages = JSON.parse(localStorage.getItem(MSG_KEY) || "[]"); } catch { messages = []; }
+          if (!messages.length) {
+            listEl.innerHTML = '<div class="lp-msg-item"><div class="lp-msg-body" style="color:#94a3b8;">Aucun message pour le moment. Écris ci-dessous !</div></div>';
+            return;
+          }
+          listEl.innerHTML = messages.map((m) =>
+            '<div class="lp-msg-item">' +
+              '<div class="lp-msg-meta"><strong>' + m.author + '</strong><span>' + m.date + '</span></div>' +
+              '<div class="lp-msg-body">' + m.text.replace(/</g, "&lt;") + '</div>' +
+            '</div>'
+          ).join("");
+          listEl.scrollTop = listEl.scrollHeight;
+        }
+
+        function updateUI() {
+          const user = getActiveUser();
+          if (user) {
+            authOverlay.classList.remove("open");
+            dock.classList.add("visible");
+            quickWidget.classList.add("visible");
+            document.getElementById("lp-dock-name").textContent = user.name;
+            document.getElementById("lp-prof-name").value = user.name;
+            document.getElementById("lp-prof-email").value = user.email;
+            document.getElementById("lp-daily-tip").textContent = TIPS[new Date().getDay() % TIPS.length];
+            renderWater();
+            renderMessages();
+          } else {
+            authOverlay.classList.add("open");
+            dock.classList.remove("visible");
+            quickWidget.classList.remove("visible");
+            profOverlay.classList.remove("open");
+            msgOverlay.classList.remove("open");
+            setMode("login");
+          }
+        }
+
+        document.getElementById("lp-water-btn").addEventListener("click", () => {
+          const next = Number(localStorage.getItem(WATER_KEY) || "0") + 1;
+          localStorage.setItem(WATER_KEY, String(next));
+          renderWater();
+        });
+
+        document.getElementById("lp-open-profile").addEventListener("click", () => profOverlay.classList.add("open"));
+        document.getElementById("lp-profile-close").addEventListener("click", () => profOverlay.classList.remove("open"));
+        profOverlay.addEventListener("click", (e) => { if (e.target === profOverlay) profOverlay.classList.remove("open"); });
+
+        document.getElementById("lp-open-messages").addEventListener("click", () => {
+          renderMessages();
+          msgOverlay.classList.add("open");
+        });
+        document.getElementById("lp-msg-close").addEventListener("click", () => msgOverlay.classList.remove("open"));
+        msgOverlay.addEventListener("click", (e) => { if (e.target === msgOverlay) msgOverlay.classList.remove("open"); });
+
+        document.getElementById("lp-msg-form").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const input = document.getElementById("lp-msg-input");
+          const text = input.value.trim();
+          const user = getActiveUser();
+          if (!text || !user) return;
+          let messages = [];
+          try { messages = JSON.parse(localStorage.getItem(MSG_KEY) || "[]"); } catch { messages = []; }
+          messages.push({
+            author: user.name,
+            text,
+            date: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+          });
+          localStorage.setItem(MSG_KEY, JSON.stringify(messages));
+          input.value = "";
+          renderMessages();
+        });
+
+        document.getElementById("lp-logout-btn").addEventListener("click", () => {
+          localStorage.removeItem(ACTIVE_ID_KEY);
+          updateUI();
+        });
+
+        tabLogin.addEventListener("click", () => setMode("login"));
+        tabRegister.addEventListener("click", () => setMode("register"));
+        document.getElementById("lp-go-forgot").addEventListener("click", () => setMode("forgot1"));
+        document.querySelectorAll(".lp-back-login").forEach((b) => b.addEventListener("click", () => setMode("login")));
+
+        formLogin.addEventListener("submit", async (e) => {
+          e.preventDefault(); clearAlerts();
+          const email = document.getElementById("lp-login-email").value.trim().toLowerCase();
+          const password = document.getElementById("lp-login-password").value;
+          const user = getProfiles().find((p) => p.email === email);
+          if (!user) return showAlert("Aucun compte trouvé avec cet email.");
+          if (user.passwordHash !== (await hashPassword(password))) return showAlert("Mot de passe incorrect.");
+          localStorage.setItem(ACTIVE_ID_KEY, user.id);
+          updateUI();
+        });
+
+        formRegister.addEventListener("submit", async (e) => {
+          e.preventDefault(); clearAlerts();
+          const name = document.getElementById("lp-reg-name").value.trim();
+          const email = document.getElementById("lp-reg-email").value.trim().toLowerCase();
+          const password = document.getElementById("lp-reg-password").value;
+          if (password.length < 8) return showAlert("Le mot de passe doit contenir au moins 8 caractères.");
+          const list = getProfiles();
+          if (list.some((p) => p.email === email)) return showAlert("Un compte existe déjà avec cet email.");
+          const newUser = {
+            id: "prof_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+            name, email, passwordHash: await hashPassword(password), createdAt: new Date().toISOString()
+          };
+          list.push(newUser);
+          saveProfiles(list);
+          localStorage.setItem(ACTIVE_ID_KEY, newUser.id);
+          updateUI();
+        });
+
+        formForgot1.addEventListener("submit", async (e) => {
+          e.preventDefault(); clearAlerts();
+          const email = document.getElementById("lp-forgot-email").value.trim().toLowerCase();
+          if (!getProfiles().some((p) => p.email === email)) return showAlert("Aucun compte trouvé avec cet email.");
+          const code = String(Math.floor(100000 + Math.random() * 900000));
+          resetStore[email] = { code, expiresAt: Date.now() + 10 * 60 * 1000 };
+          currentResetEmail = email;
+
+          if (window.emailjs && EMAILJS_PUBLIC_KEY !== "TA_PUBLIC_KEY") {
+            try {
+              showAlert("Envoi de l'email en cours...", "info");
+              await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, { to_email: email, reset_code: code });
+              setMode("forgot2");
+              showAlert("Un code à 6 chiffres a été envoyé à " + email + " !", "success");
+            } catch (err) {
+              setMode("forgot2");
+              showAlert("EmailJS non joignable — code de secours : " + code, "info");
+              console.error(err);
+            }
+          } else {
+            setMode("forgot2");
+            showAlert("Configure tes clés EmailJS pour un vrai email. Code de test : " + code, "info");
+          }
+        });
+
+        formForgot2.addEventListener("submit", async (e) => {
+          e.preventDefault(); clearAlerts();
+          const code = document.getElementById("lp-forgot-code").value.trim();
+          const newPass = document.getElementById("lp-forgot-newpass").value;
+          const entry = resetStore[currentResetEmail];
+          if (!entry || Date.now() > entry.expiresAt) return showAlert("Code expiré. Recommence.");
+          if (entry.code !== code) return showAlert("Code incorrect.");
+          if (newPass.length < 8) return showAlert("Le nouveau mot de passe doit faire au moins 8 caractères.");
+          const newHash = await hashPassword(newPass);
+          saveProfiles(getProfiles().map((p) => p.email === currentResetEmail ? { ...p, passwordHash: newHash } : p));
+          delete resetStore[currentResetEmail];
+          setMode("login");
+          showAlert("Mot de passe mis à jour ! Tu peux te connecter.", "success");
+        });
+
+        updateUI();
+      })();
+    </script>
   </body>
 </html>
